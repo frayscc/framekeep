@@ -791,8 +791,12 @@ async function saveEdit(ids, changes, advance = false) {
     const before = viewerPhoto?.id;
     const formerPosition = activeIndex ?? scrollIndex();
     await api("photos", "PATCH", {ids, ...changes});
-    if (changes.status && !viewer.open) {
-      selected.clear();
+    const leavesEventQueue = filters.event_presence === "untagged" &&
+      (changes.event_names?.length > 0 || changes.primary_event != null);
+    const moveGridFocus = !viewer.open && (changes.status || leavesEventQueue);
+    if (moveGridFocus) {
+      if (changes.status) selected.clear();
+      else ids.forEach(id => selected.delete(id));
       anchor = null;
     }
     await Promise.all([refreshLibrary(), refreshPhotos()]);
@@ -802,7 +806,7 @@ async function saveEdit(ids, changes, advance = false) {
       await openViewer(Math.min(next, total - 1));
     } else if (viewer.open) {
       viewer.close();
-    } else if (changes.status) {
+    } else if (moveGridFocus) {
       activeIndex = total ? Math.min(formerPosition, total - 1) : null;
       await focusGrid();
     }
