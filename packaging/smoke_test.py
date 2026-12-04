@@ -71,6 +71,7 @@ def smoke_test(executable, raw_sample):
             assert request("/api/photos?event_presence=untagged")["total"] == len(photos)
             request("/api/photos", "PATCH", {"ids": [photos[0]["id"]], "event_names": ["接力"]})
             assert request("/api/photos?event_presence=tagged")["total"] == 1
+            assert request("/api/photos/range?event_presence=tagged")["ids"] == [photos[0]["id"]]
             request("/api/preview-job", "POST")
             status = wait_for(lambda: request("/api/preview-job"), lambda result: result["state"] != "running")
             assert status["state"] == "done", status

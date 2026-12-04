@@ -267,8 +267,8 @@ def test_virtual_grid_scrolls_and_selects_9000_simulated_records(tmp_path):
     with Store(data).connect() as db:
         db.execute("INSERT INTO sources(id,path,photographer) VALUES(1,?,'A')", (str(tmp_path),))
         db.executemany("""INSERT INTO photos(id,source_id,parent,stem,photographer,status)
-            VALUES(?,1,'.',?,'A','unpicked')""",
-            ((i, f"IMG{i:05}") for i in range(1, 9001)))
+            VALUES(?,1,'.',?,?,'unpicked')""",
+            ((i, f"IMG{i:05}", "A" if i <= 8000 else "B") for i in range(1, 9001)))
         db.executemany("""INSERT INTO files(photo_id,relative,extension,kind,bytes,mtime,scan_id)
             VALUES(?,? ,'.JPG','jpg',128,0,'simulation')""",
             ((i, f"IMG{i:05}.JPG") for i in range(1, 9001)))
@@ -289,6 +289,10 @@ def test_virtual_grid_scrolls_and_selects_9000_simulated_records(tmp_path):
         initial = page.locator("#gridWindow .card").count()
         assert initial < 120
         assert len(requests) == 1 and "limit=60" in requests[0]
+        page.get_by_role("button", name="全选当前结果").click()
+        expect(page.locator("#selectedCount")).to_have_text("已选 9000 组")
+        expect(page.locator('[data-photo="9000"]')).to_have_count(0)
+        page.locator("#clearSelection").click()
         page.locator('[data-photo="1"]').click()
         page.mouse.move(900, 640)
         page.mouse.wheel(0, 1500)
@@ -306,6 +310,20 @@ def test_virtual_grid_scrolls_and_selects_9000_simulated_records(tmp_path):
         expect(page.locator("#viewerIndex")).to_have_text("61 / 9000")
         page.keyboard.press("Escape")
         expect(page.locator('[data-photo="61"]')).to_be_focused()
+        page.locator('[data-photo="61"]').dblclick()
+        page.keyboard.down("ArrowRight")
+        page.wait_for_function("Number(document.querySelector('#viewerIndex').textContent.split('/')[0]) >= 64")
+        page.keyboard.up("ArrowRight")
+        held_index = page.locator("#viewerIndex").inner_text()
+        page.wait_for_timeout(400)
+        expect(page.locator("#viewerIndex")).to_have_text(held_index)
+        page.keyboard.down("ArrowLeft")
+        page.wait_for_function("Number(document.querySelector('#viewerIndex').textContent.split('/')[0]) <= 61")
+        page.keyboard.up("ArrowLeft")
+        last_photo = page.locator("#viewerIndex").inner_text().split("/")[0].strip()
+        page.keyboard.press("Escape")
+        expect(page.locator("#gridView")).to_have_attribute("aria-pressed", "true")
+        expect(page.locator(f'[data-photo="{last_photo}"]')).to_be_focused()
 
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
         expect(page.locator('[data-photo="9000"]')).to_be_in_viewport()
@@ -317,4 +335,14 @@ def test_virtual_grid_scrolls_and_selects_9000_simulated_records(tmp_path):
         expect(page.locator('[data-photo="1"]')).to_be_in_viewport()
         print(f"9000-photo simulated grid: {initial} initial cards, {len(requests)} metadata requests, "
               f"{len(previews)} preview requests across jumps")
+        page.locator("#photographer").select_option("B")
+        expect(page.locator("#stats")).to_contain_text("1,000 组匹配")
+        page.locator("#photographer").focus()
+        page.keyboard.press("Control+a")
+        expect(page.locator("#selectedCount")).to_have_text("已选 1000 组")
+        expect(page.locator('[data-photo="1"]')).to_have_count(0)
+        expect(page.locator('[data-photo="9000"]')).to_have_count(0)
+        page.locator("#clearSelection").click()
+        page.keyboard.press("Meta+a")
+        expect(page.locator("#selectedCount")).to_have_text("已选 1000 组")
         browser.close()

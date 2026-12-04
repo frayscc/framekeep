@@ -82,6 +82,7 @@ h1 { font-size: clamp(25px, 3vw, 34px); letter-spacing: -.055em; }
 .page-head p { color: var(--muted); margin-top: 7px; }
 .toolbar { margin-top: 24px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .filters select { min-width: 118px; max-width: min(235px, 100%); }
+.gallery-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .view-buttons { display: flex; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); padding: 2px; }
 .view-buttons button { border: 0; width: 44px; padding: 0; }
 .view-buttons button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
@@ -178,7 +179,7 @@ dialog::backdrop { background: #181325a6; }
 }
 @media (max-width: 460px) {
   .topbar { flex-wrap: wrap; }
-  .toolbar { align-items: flex-start; }
+  .toolbar { align-items: flex-start; flex-wrap: wrap; }
   .filters select { min-width: 0; }
   .viewer-actions button { padding-inline: 7px; }
 }

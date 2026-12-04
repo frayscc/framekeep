@@ -58,9 +58,12 @@
           <select id="tagFilter"><option value="">全部标签</option></select>
           <button id="clearFilters" class="quiet" hidden>清除筛选</button>
         </div>
-        <div class="view-buttons" aria-label="照片视图">
-          <button id="gridView" aria-label="网格视图" aria-pressed="true" data-icon="grid"></button>
-          <button id="largeView" aria-label="大图预览" aria-pressed="false" data-icon="image"></button>
+        <div class="gallery-actions">
+          <button id="selectAll" aria-keyshortcuts="Meta+A Control+A" disabled>全选当前结果</button>
+          <div class="view-buttons" aria-label="照片视图">
+            <button id="gridView" aria-label="网格视图" aria-pressed="true" data-icon="grid"></button>
+            <button id="largeView" aria-label="大图预览" aria-pressed="false" data-icon="image"></button>
+          </div>
         </div>
       </div>
       <div id="scanbar" role="status" hidden></div>
@@ -76,7 +79,7 @@
         </details>
       </section>
       <div id="batchbar" hidden>
-        <strong id="selectedCount"></strong>
+        <strong id="selectedCount" role="status"></strong>
         <button id="batchKeep" class="status-keep">留用</button>
         <button id="batchMaybe" class="status-maybe">待定</button>
         <button id="batchReject" class="status-reject">淘汰</button>
@@ -98,7 +101,7 @@
   </div>
   <footer class="footer">
     <span><i data-icon="shield"></i>源目录只读</span>
-    <span><kbd>Shift</kbd> 连选 <kbd>⌘ / Ctrl</kbd> 多选 <kbd>Enter</kbd> 预览</span>
+    <span><kbd>Shift</kbd> 连选 <kbd>⌘ / Ctrl</kbd> 多选 <kbd>⌘ / Ctrl+A</kbd> 全选 <kbd>Enter</kbd> 预览</span>
   </footer>
 
   <dialog id="viewer" class="viewer" aria-labelledby="viewerName">

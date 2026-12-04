@@ -50,7 +50,7 @@ class Filters(BaseModel):
 
 
 class Edit(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=10000)
+    ids: list[int] = Field(min_length=1)
     status: Status | None = None
     photographer: str | None = None
     event_names: list[str] = Field(default_factory=list, max_length=30)
@@ -234,9 +234,9 @@ def make_app(workspace=None, desktop=False):
 
     @app.get("/api/photos/range")
     def photos_range(request: Request, filters: Filters = Depends(),
-                     offset: int = Query(0, ge=0), limit: int = Query(ge=1, le=10000)):
+                     offset: int = Query(0, ge=0), limit: int | None = Query(None, ge=1)):
         with request.state.store.connect() as db:
-            return {"ids": photo_ids(db, filters.model_dump(), offset, limit)}
+            return {"ids": photo_ids(db, filters.model_dump(), offset, limit if limit is not None else -1)}
 
     @app.get("/api/photos/position")
     def position(request: Request, photo_id: int, filters: Filters = Depends()):

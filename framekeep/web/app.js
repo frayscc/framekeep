@@ -4,6 +4,8 @@ const PHOTO_BATCH = 60;
 const GRID_GAP = 13;
 const OVERSCAN_ROWS = 3;
 const MAX_CACHED_BATCHES = 8;
+const FLIP_HOLD_DELAY = 300;
+const FLIP_INTERVAL = 150;
 const ICONS = {
   focus: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
   layers: 'm12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5',
@@ -88,6 +90,9 @@ let active = null;
 let anchor = null;
 let activeIndex = null;
 let selectionRequest = 0;
+let selectingAll = false;
+let heldArrow = null;
+let flipTimer;
 let total = 0;
 let currentIndex = 0;
 let viewerPhoto = null;
@@ -509,10 +514,27 @@ function createPhotoCard(photo, index) {
 }
 
 function renderSelection() {
+  $("selectAll").disabled = !total || selectingAll || refreshingPhotos;
   $("batchbar").hidden = !selected.size;
   $("selectedCount").textContent = `已选 ${selected.size} 组`;
   for (const {node, photo} of mountedCards.values()) {
     if (photo) node.setAttribute("aria-pressed", selected.has(photo.id));
+  }
+}
+
+async function selectAllPhotos() {
+  if (!total || changing || refreshingPhotos || selectingAll) return;
+  const request = ++selectionRequest;
+  selectingAll = true;
+  renderSelection();
+  try {
+    const {ids} = await api("photos/range?" + new URLSearchParams(filters));
+    if (request !== selectionRequest) return;
+    selected = new Set(ids);
+    anchor = null;
+  } finally {
+    selectingAll = false;
+    renderSelection();
   }
 }
 
@@ -524,7 +546,6 @@ async function selectPhoto(event, photo, index) {
   if (event.shiftKey && anchor !== null) {
     const first = Math.min(anchor, index);
     const last = Math.max(anchor, index);
-    if (last - first + 1 > 10000) throw new Error("每次最多连选 10000 组照片");
     const ids = [];
     for (let i = first; i <= last; i++) {
       const row = cachedPhoto(i);
@@ -718,10 +739,10 @@ async function photoAt(index) {
   return (await loadPhotoBatch(start))[index - start] ?? null;
 }
 
-async function openViewer(index) {
+async function openViewer(index, requireOpen = false) {
   if (index < 0 || index >= total) return;
   const photo = await photoAt(index);
-  if (!photo) return;
+  if (!photo || (requireOpen && !viewer.open)) return;
   currentIndex = index;
   active = photo.id;
   activeIndex = index;
@@ -754,9 +775,37 @@ async function openViewer(index) {
 async function navigate(delta) {
   if (changing) return;
   changing = true;
-  try { await openViewer(currentIndex + delta); }
+  try { await openViewer(currentIndex + delta, true); }
   finally { changing = false; }
 }
+
+function stopFlip() {
+  heldArrow = null;
+  clearTimeout(flipTimer);
+}
+
+function startFlip(key) {
+  stopFlip();
+  const press = {key, delta: key === "ArrowLeft" ? -1 : 1};
+  heldArrow = press;
+  const flip = safe(async delay => {
+    if (heldArrow !== press || !viewer.open || panel.open) return;
+    await navigate(press.delta);
+    const next = currentIndex + press.delta;
+    if (heldArrow === press && viewer.open && !panel.open && next >= 0 && next < total) {
+      flipTimer = setTimeout(() => flip(FLIP_INTERVAL), delay);
+    }
+  });
+  flip(FLIP_HOLD_DELAY);
+}
+
+document.addEventListener("keyup", event => {
+  if (event.key === heldArrow?.key) stopFlip();
+});
+window.addEventListener("blur", stopFlip);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopFlip();
+});
 
 async function focusGrid() {
   if (!total) {
@@ -764,7 +813,7 @@ async function focusGrid() {
     return;
   }
   const index = Math.min(activeIndex ?? scrollIndex(), total - 1);
-  const photo = await photoAt(index);
+  const photo = cachedPhoto(index) ?? await photoAt(index);
   if (!photo || viewer.open || panel.open) return;
   active = photo.id;
   activeIndex = index;
@@ -778,7 +827,9 @@ async function focusGrid() {
   galleryWindow.querySelector(`[data-photo="${photo.id}"]`)?.focus({preventScroll: true});
 }
 
+viewer.addEventListener("cancel", stopFlip);
 viewer.addEventListener("close", safe(async () => {
+  stopFlip();
   $("gridView").setAttribute("aria-pressed", "true");
   $("largeView").setAttribute("aria-pressed", "false");
   await focusGrid();
@@ -844,6 +895,7 @@ async function undoEdit() {
 }
 
 function showPanel(title, ...content) {
+  stopFlip();
   clearTimeout(exportTimer);
   exportVersion++;
   $("panelTitle").textContent = title;
@@ -1304,11 +1356,12 @@ function renderExport(result, page = 0, polling = false) {
 
 function shortcuts() {
   const definitions = [
-    ["方向键", "网格中移动焦点，大图中用左右键翻图"],
+    ["方向键", "网格中移动焦点，大图中按住左右键快速翻图"],
     ["1 / 2 / 3 / 0", "留用、待定、淘汰、未选，标记后自动前进"],
     ["Shift + 点击", "连选一段照片"],
     ["右键 / Shift + F10", "打开照片操作菜单"],
     ["⌘ / Ctrl + 点击", "添加或取消一张照片"],
+    ["⌘ / Ctrl + A", "全选当前筛选匹配的照片"],
     ["Enter", "打开当前照片"],
     ["⌘ / Ctrl + Z", "撤销最近一次标记或标签修改"],
     ["Esc", "关闭对话框"],
@@ -1351,7 +1404,13 @@ $("batchTags").onclick = () => tagPanel([...selected], singleSelected());
 $("batchEvents").onclick = () => eventPanel([...selected], singleSelected());
 $("viewerTags").onclick = () => tagPanel([viewerPhoto.id], viewerPhoto);
 $("viewerEvents").onclick = () => eventPanel([viewerPhoto.id], viewerPhoto);
-$("clearSelection").onclick = () => { selected.clear(); anchor = null; renderSelection(); };
+$("selectAll").onclick = safe(selectAllPhotos);
+$("clearSelection").onclick = () => {
+  selectionRequest++;
+  selected.clear();
+  anchor = null;
+  renderSelection();
+};
 for (const [id, status] of Object.entries({
   batchKeep: "keep", batchMaybe: "maybe", batchReject: "reject", batchReset: "unpicked",
 })) {
@@ -1361,23 +1420,34 @@ for (const item of viewer.querySelectorAll("[data-mark]")) {
   item.onclick = safe(() => saveEdit([viewerPhoto.id], {status: item.dataset.mark}, true));
 }
 
-document.addEventListener("keydown", safe(async event => {
-  if (!currentProject || event.isComposing || panel.open || event.target.closest("input, textarea, select, [contenteditable]")) return;
-  if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
+document.addEventListener("keydown", event => {
+  if (!currentProject || event.isComposing || panel.open ||
+      event.target.closest("input, textarea, [contenteditable]")) return;
+  const modified = event.metaKey || event.ctrlKey;
+  const command = event.key.toLowerCase();
+  if (modified && !event.altKey && !event.shiftKey && command === "a" && !viewer.open) {
     event.preventDefault();
-    return undoEdit();
+    if (!event.repeat) safe(selectAllPhotos)();
+    return;
   }
-  if (!viewer.open || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+  if (modified && !event.shiftKey && command === "z") {
+    event.preventDefault();
+    if (!event.repeat) safe(undoEdit)();
+    return;
+  }
+  if (!viewer.open || modified || event.altKey) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     event.preventDefault();
-    return navigate(event.key === "ArrowLeft" ? -1 : 1);
+    if (!event.repeat) startFlip(event.key);
+    return;
   }
   const status = {"0": "unpicked", "1": "keep", "2": "maybe", "3": "reject"}[event.key];
-  if (status) {
+  if (status && !event.repeat) {
     event.preventDefault();
-    await saveEdit([viewerPhoto.id], {status}, true);
+    stopFlip();
+    safe(() => saveEdit([viewerPhoto.id], {status}, true))();
   }
-}));
+});
 
 $("quitDesktop").onclick = safe(async () => {
   const quit = button("退出 Framekeep", safe(async () => {
