@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Framekeep · 运动会选片</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="module" src="/assets/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Framekeep 首页">
+      <span class="brand-icon" data-icon="focus"></span><span>Framekeep</span>
+    </a>
+    <div class="top-actions">
+      <button id="undo" class="quiet" disabled title="撤销最近修改 (⌘/Ctrl+Z)"><i data-icon="undo"></i><span>撤销</span></button>
+      <button id="import" disabled><i data-icon="folderplus"></i>导入来源</button>
+      <button id="export" class="primary" disabled><i data-icon="export"></i>复制导出</button>
+    </div>
+  </header>
+  <div class="shell">
+    <aside class="sidebar" aria-label="项目导航">
+      <button id="projects" class="workspace" aria-label="项目管理">
+        <div class="project-icon" data-icon="layers"></div>
+        <span class="workspace-name"><small>选片工作台</small><strong id="projectName">选择项目</strong></span>
+        <i class="project-arrow" data-icon="right"></i>
+      </button>
+      <div class="nav-label">照片库</div>
+      <nav id="statuses" aria-label="选片状态"></nav>
+      <div class="nav-label event-nav-label">事件进度</div>
+      <nav id="eventStatuses" aria-label="事件标记状态"></nav>
+      <div class="nav-label source-label">来源目录 <button id="sourceSettings" disabled class="icon-button" aria-label="管理来源目录" data-icon="folder"></button></div>
+      <nav id="sources" aria-label="来源目录"></nav>
+      <div class="aside-bottom">
+        <button id="settings" disabled class="nav-button"><i data-icon="settings"></i>项目设置</button>
+        <button id="quitDesktop" class="nav-button" hidden>退出 Framekeep</button>
+        <small><span class="local-dot"></span>本机工作区</small>
+      </div>
+    </aside>
+    <main>
+      <div class="page-head">
+        <div>
+          <h1 id="heading">全部照片</h1>
+          <p id="stats" aria-live="polite">正在打开照片库…</p>
+        </div>
+        <div class="top-actions">
+          <button id="generatePreviews" disabled><i data-icon="image"></i>生成选片预览</button>
+          <button id="shortcuts" class="quiet"><i data-icon="keyboard"></i>快捷键</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="filters">
+          <label for="photographer" class="sr-only">摄影师筛选</label>
+          <select id="photographer"><option value="">全部摄影师</option></select>
+          <label for="eventFilter" class="sr-only">事件筛选</label>
+          <select id="eventFilter"><option value="">全部事件</option></select>
+          <label for="tagFilter" class="sr-only">标签筛选</label>
+          <select id="tagFilter"><option value="">全部标签</option></select>
+          <button id="clearFilters" class="quiet" hidden>清除筛选</button>
+        </div>
+        <div class="view-buttons" aria-label="照片视图">
+          <button id="gridView" aria-label="网格视图" aria-pressed="true" data-icon="grid"></button>
+          <button id="largeView" aria-label="大图预览" aria-pressed="false" data-icon="image"></button>
+        </div>
+      </div>
+      <div id="scanbar" role="status" hidden></div>
+      <section id="previewJob" class="preview-job" aria-label="预览生成进度" hidden>
+        <div class="preview-job-summary">
+          <strong id="previewJobTitle"></strong>
+          <span id="previewJobCounts" role="status"></span>
+        </div>
+        <progress id="previewJobProgress" aria-label="选片预览生成进度" value="0" max="1"></progress>
+        <details id="previewJobDetails" hidden>
+          <summary>查看未生成的照片</summary>
+          <ul id="previewJobErrors"></ul>
+        </details>
+      </section>
+      <div id="batchbar" hidden>
+        <strong id="selectedCount"></strong>
+        <button id="batchKeep" class="status-keep">留用</button>
+        <button id="batchMaybe" class="status-maybe">待定</button>
+        <button id="batchReject" class="status-reject">淘汰</button>
+        <button id="batchReset">恢复未选</button>
+        <button id="batchTags"><i data-icon="tag"></i>添加标签</button>
+        <button id="batchEvents">添加事件</button>
+        <button id="clearSelection" class="quiet">取消选择</button>
+      </div>
+      <section id="empty" class="empty" hidden>
+        <div class="empty-art" aria-hidden="true"><span></span><span></span><div data-icon="image"></div></div>
+        <h2 id="emptyTitle">导入第一批照片</h2>
+        <p id="emptyHelp">添加摄影师的照片目录，开始选片。</p>
+        <button id="emptyAction" class="primary"><i data-icon="folderplus"></i>导入来源</button>
+      </section>
+      <section id="grid" aria-label="照片网格">
+        <div id="gridWindow"></div>
+      </section>
+    </main>
+  </div>
+  <footer class="footer">
+    <span><i data-icon="shield"></i>源目录只读</span>
+    <span><kbd>Shift</kbd> 连选 <kbd>⌘ / Ctrl</kbd> 多选 <kbd>Enter</kbd> 预览</span>
+  </footer>
+
+  <dialog id="viewer" class="viewer" aria-labelledby="viewerName">
+    <div class="viewer-head">
+      <div><strong id="viewerName"></strong><small id="viewerMeta"></small></div>
+      <span id="viewerIndex"></span>
+      <button id="closeViewer" aria-label="关闭大图" data-icon="close" autofocus></button>
+    </div>
+    <div id="stage" class="stage">
+      <div id="largeImage" class="large-image"></div>
+      <button id="previousPhoto" aria-label="上一张" data-icon="left"></button>
+      <button id="nextPhoto" aria-label="下一张" data-icon="right"></button>
+    </div>
+    <div id="viewerInfo" class="viewer-info"></div>
+    <div class="viewer-actions">
+      <button data-mark="unpicked"><kbd>0</kbd> 未选</button>
+      <button data-mark="keep" class="status-keep"><kbd>1</kbd> 留用</button>
+      <button data-mark="maybe" class="status-maybe"><kbd>2</kbd> 待定</button>
+      <button data-mark="reject" class="status-reject"><kbd>3</kbd> 淘汰</button>
+      <button id="viewerTags"><i data-icon="tag"></i>添加标签</button>
+      <button id="viewerEvents">添加事件</button>
+    </div>
+  </dialog>
+
+  <dialog id="panel" aria-labelledby="panelTitle">
+    <div class="modal-head"><h2 id="panelTitle"></h2><button id="closePanel" class="icon-button" aria-label="关闭" data-icon="close"></button></div>
+    <div id="panelBody" class="modal-body"></div>
+  </dialog>
+  <dialog id="directoryPicker" aria-labelledby="directoryPickerTitle">
+    <div class="modal-head">
+      <h2 id="directoryPickerTitle">选择来源目录</h2>
+      <button id="closeDirectoryPicker" class="icon-button" aria-label="关闭目录选择器" data-icon="close"></button>
+    </div>
+    <div class="modal-body directory-body">
+      <nav id="directoryPlaces" class="directory-places" aria-label="常用位置"></nav>
+      <div class="directory-location">
+        <button id="directoryParent" class="icon-button" aria-label="上一级目录" data-icon="up"></button>
+        <p id="directoryPath" tabindex="-1"></p>
+      </div>
+      <p id="directoryStatus" role="status"></p>
+      <div id="directoryFolders" class="directory-folders" aria-label="子目录"></div>
+      <div class="directory-footer">
+        <label class="directory-hidden"><input id="directoryHidden" type="checkbox">显示隐藏目录</label>
+        <button id="directoryConfirm" class="primary" disabled>选择此目录</button>
+      </div>
+    </div>
+  </dialog>
+  <div id="photoMenu" class="photo-menu" role="menu" aria-label="照片操作" hidden></div>
+  <div id="photoSubmenu" class="photo-menu photo-submenu" role="menu" hidden></div>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

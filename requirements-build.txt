@@ -1,0 +1,3 @@
+-r requirements.txt
+rawpy==0.28.0
+PyInstaller==6.22.3
