@@ -64,6 +64,7 @@ function options(select, first, rows, current) {
 
 let currentProject = null;
 const PROJECT_KEY = "framekeep.project";
+const QUICK_START_KEY = "framekeep.quickStartSeen";
 
 async function api(path, method = "GET", data) {
   const headers = {};
@@ -1022,6 +1023,37 @@ async function projectMenu() {
   showPanel("项目管理", ...rows, actions);
 }
 
+const guideSteps = [
+  ["layers", "新建项目", "一个项目可以对应一次活动。点左侧项目名称，可新建、切换或重命名项目。"],
+  ["folderplus", "导入照片", "点「导入来源」，浏览到存放照片的文件夹，再填写摄影师。同名 JPG 和 RAW 会自动成组。"],
+  ["image", "生成选片预览", "导入后可以点「生成选片预览」提前做缓存。生成期间也可以继续浏览和选片。"],
+  ["tag", "选片和分类", "双击打开大图，左右键翻图，1 留用、2 待定、3 淘汰。右击照片可添加事件或标签。"],
+  ["export", "复制导出", "挑完后点「复制导出」，选目标目录并核对文件名，再确认复制。原片留在来源目录。"],
+];
+
+function showQuickStart(step = 0) {
+  localStorage.setItem(QUICK_START_KEY, "1");
+  const [symbol, heading, description] = guideSteps[step];
+  const content = element("div", "guide-content");
+  const graphic = element("div", "guide-icon");
+  graphic.append(icon(symbol));
+  const title = element("h3", "", heading);
+  title.tabIndex = -1;
+  const progress = element("small", "muted", `第 ${step + 1} / ${guideSteps.length} 步`);
+  content.append(graphic, progress, title, element("p", "", description));
+  const actions = element("div", "modal-actions");
+  actions.append(button("跳过", () => panel.close(), "quiet"));
+  if (step > 0) actions.append(button("上一步", () => showQuickStart(step - 1)));
+  if (step + 1 < guideSteps.length) {
+    actions.append(button("下一步", () => showQuickStart(step + 1), "primary"));
+  } else {
+    actions.append(button(currentProject ? "完成" : "去新建项目",
+      () => currentProject ? panel.close() : projectForm(), "primary"));
+  }
+  showPanel("快速入门", content, actions);
+  title.focus();
+}
+
 async function loadProject() {
   const projects = await api("projects");
   const remembered = localStorage.getItem(PROJECT_KEY);
@@ -1037,6 +1069,7 @@ async function loadProject() {
     $("projectName").textContent = "未创建项目";
     renderSidebar();
     updateGallerySummary();
+    if (!localStorage.getItem(QUICK_START_KEY)) showQuickStart();
     return;
   }
   localStorage.setItem(PROJECT_KEY, currentProject.id);
@@ -1178,16 +1211,36 @@ function manageSources() {
   showPanel("来源目录", ...rows, button("添加来源", () => sourceForm(), "primary", "folderplus"));
 }
 
+function confirmClearPreviews() {
+  const form = formWith("确认清空", [
+    element("p", "", `清空「${currentProject.name}」的缩略图和大图缓存。原片、选片、标签和导出记录会保留。`),
+    element("p", "", "下次浏览时会按需生成，也可以重新批量生成。"),
+  ], async () => {
+    const result = await api("preview-cache", "DELETE");
+    showPreviewJob({state: "idle"});
+    const size = new Intl.NumberFormat("zh-CN", {maximumFractionDigits: 1}).format(result.bytes / 1048576);
+    showPanel("预览缓存已清空",
+      element("p", "", `已移除 ${result.removed.toLocaleString()} 个缓存文件，释放约 ${size} MB。`),
+      button("完成", () => panel.close(), "primary"));
+  }, [button("取消", settingsPanel, "quiet")]);
+  showPanel("清空预览缓存", form);
+}
+
 function settingsPanel() {
   const suffix = input("rawSuffixes", ".abc, .xyz", library.extensions.join(", "));
-  showPanel("项目设置", formWith("保存设置", [
+  const form = formWith("保存设置", [
     labeled("额外 RAW 后缀", suffix, "用逗号或空格分隔。保存后重新扫描来源即可生效。"),
   ], async () => {
     await api("settings", "PUT", {extensions: suffix.value.split(/[\s,，]+/).filter(Boolean)});
     await refreshLibrary();
     panel.close();
     notify("已保存 RAW 后缀设置");
-  }));
+  });
+  const section = element("div", "source-row");
+  section.append(element("strong", "", "预览缓存"),
+    element("p", "", "项目结束后可清理本机预览，释放磁盘空间。"),
+    button("清空预览缓存", confirmClearPreviews));
+  showPanel("项目设置", form, section);
 }
 
 function tagPanel(ids, photo = null) {
@@ -1426,6 +1479,7 @@ $("sourceSettings").onclick = safe(async () => {
   manageSources();
 });
 $("settings").onclick = settingsPanel;
+$("quickStart").onclick = () => showQuickStart();
 $("shortcuts").onclick = shortcuts;
 $("generatePreviews").onclick = safe(startPreviewJob);
 $("closePanel").onclick = () => panel.close();

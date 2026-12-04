@@ -78,6 +78,9 @@ def smoke_test(executable, raw_sample):
             for photo in photos:
                 with Image.open(BytesIO(request(f"/api/photos/{photo['id']}/preview?size=thumb"))) as image:
                     assert image.format == "JPEG" and max(image.size) <= 480
+            assert request("/api/preview-cache", "DELETE")["removed"] >= len(photos) * 2
+            assert request("/api/preview-job")["state"] == "idle"
+            assert request("/api/photos")["total"] == len(photos)
             request("/api/desktop/quit", "POST", headers={"X-Framekeep-Desktop": "1"})
             assert service.wait(timeout=40) == 0
             print(f"Verified {executable.name}: startup, duplicate launch, project, filters, previews and exit.")

@@ -396,6 +396,24 @@ def test_bulk_previews_are_reused_offline_and_resumable(tmp_path, monkeypatch):
         status = client.get("/api/preview-job").json()
         assert (status["generated"], status["reused"], status["failed"]) == (0, 1, 1)
         assert accesses.count("pair.JPG") == 1
+        other = client.post("/api/projects", json={"name": "另一个项目"}).json()
+        store = client.app.state.store
+        other_store = client.app.state.projects.get_store(other["id"])
+        other_preview = other_store.cache / "fixture.jpg"
+        other_preview.write_bytes(b"other project")
+        with store.connect() as db:
+            db.execute("UPDATE preview_job SET state='running'")
+        assert client.delete("/api/preview-cache").status_code == 400
+        with store.connect() as db:
+            db.execute("UPDATE preview_job SET state='partial'")
+        cleanup = client.delete("/api/preview-cache")
+        assert cleanup.status_code == 200
+        assert cleanup.json()["removed"] >= 2 and cleanup.json()["bytes"] > 0
+        assert not list(store.cache.iterdir())
+        assert other_preview.read_bytes() == b"other project"
+        assert client.get("/api/preview-job").json() == {"state": "idle"}
+        assert client.get("/api/photos?status=keep").json()["items"][0]["events"][0]["name"] == "跳远"
+        assert client.get("/api/exports").json()[0]["state"] == "done"
 
 
 def test_previous_library_becomes_renameable_project(tmp_path):

@@ -249,3 +249,11 @@ dialog::backdrop { background: #181325a6; }
 .photo-submenu button { width: 100%; text-align: left; overflow-wrap: anywhere; }
 .photo-submenu .photo-submenu-add { color: var(--accent-dark); }
 .photo-submenu-items + .photo-submenu-add { border-top-color: var(--line); }
+
+.guide-content { display: grid; gap: 10px; padding-bottom: 16px; }
+.guide-content h3 { margin: 0; font-size: 20px; }
+.guide-icon {
+  display: grid; place-items: center; width: 50px; height: 50px;
+  border-radius: 12px; background: var(--accent-soft); color: var(--accent);
+}
+.guide-icon svg { width: 25px; height: 25px; }

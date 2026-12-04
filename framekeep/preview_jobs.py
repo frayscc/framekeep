@@ -74,3 +74,23 @@ def run_preview_job(store):
     except Exception as exc:
         errors.append({"photo": "预览任务", "reason": str(exc)})
         save("interrupted")
+
+
+def clear_preview_cache(store):
+    removed = released = 0
+    with store.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if job_info(db)["state"] == "running":
+            raise ValueError("预览仍在生成，完成后即可清空")
+        with store.preview_access(exclusive=True):
+            if store.cache.is_symlink() or store.cache.resolve().parent != store.directory:
+                raise ValueError("无法安全清理预览缓存目录")
+            for preview in store.cache.iterdir():
+                if preview.is_dir() and not preview.is_symlink():
+                    continue
+                size = preview.lstat().st_size
+                preview.unlink()
+                removed += 1
+                released += size
+            db.execute("DELETE FROM preview_job")
+    return {"removed": removed, "bytes": released}

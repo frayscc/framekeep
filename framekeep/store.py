@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import sys
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -79,6 +80,9 @@ class Store:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.cache = directory / "previews"
         self.cache.mkdir(exist_ok=True)
+        self._preview_condition = threading.Condition()
+        self._preview_readers = 0
+        self._preview_clearing = False
         self.database = directory / "framekeep.sqlite3"
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
@@ -86,6 +90,25 @@ class Store:
             db.execute("UPDATE sources SET scan_state='interrupted', message='扫描已中断，可以重新扫描' WHERE scan_state='scanning'")
             db.execute("UPDATE preview_job SET state='interrupted' WHERE state='running'")
             db.execute("UPDATE exports SET state='interrupted' WHERE state='running'")
+
+    @contextmanager
+    def preview_access(self, exclusive=False):
+        with self._preview_condition:
+            self._preview_condition.wait_for(lambda: not self._preview_clearing)
+            if exclusive:
+                self._preview_clearing = True
+                self._preview_condition.wait_for(lambda: self._preview_readers == 0)
+            else:
+                self._preview_readers += 1
+        try:
+            yield
+        finally:
+            with self._preview_condition:
+                if exclusive:
+                    self._preview_clearing = False
+                else:
+                    self._preview_readers -= 1
+                self._preview_condition.notify_all()
 
     @contextmanager
     def connect(self):

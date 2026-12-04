@@ -7,7 +7,7 @@ from typing import Literal
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from starlette.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -15,7 +15,7 @@ from .directories import browse_directory
 from .exporting import export_info, plan, run_export, target_directory
 from .library import custom_extensions, directory, photo_ids, photo_position, photo_rows, scan, undo, update_photos, within
 from .media import PREVIEW_SIZES, group_previews, preview_revision
-from .preview_jobs import job_info, preview_sources, queue_preview_job, run_preview_job
+from .preview_jobs import clear_preview_cache, job_info, preview_sources, queue_preview_job, run_preview_job
 from .projects import Projects
 from .store import data_dir
 
@@ -276,11 +276,16 @@ def make_app(workspace=None, desktop=False):
             rows = preview_sources(db, photo_id)
         pixels = PREVIEW_SIZES[size]
         try:
-            paths, _ = group_previews(store.cache, rows, [pixels])
+            with store.preview_access():
+                paths, _ = group_previews(store.cache, rows, [pixels])
+                payload = paths[pixels].read_bytes()
         except ValueError as exc:
             raise HTTPException(404, str(exc)) from exc
-        return FileResponse(paths[pixels], media_type="image/jpeg",
-                            headers={"Cache-Control": "private, max-age=1800"})
+        return Response(payload, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=1800"})
+
+    @app.delete("/api/preview-cache")
+    def clear_previews(request: Request):
+        return clear_preview_cache(request.state.store)
 
     @app.get("/api/preview-job")
     def preview_job(request: Request):
