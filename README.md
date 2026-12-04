@@ -6,6 +6,8 @@ Framekeep 是单人使用的本地选片工作台。使用 Python、FastAPI、SQ
 
 在 [GitHub Releases](https://github.com/frayscc/framekeep/releases) 获取桌面版。macOS Apple Silicon 下载 DMG，将 Framekeep 拖进「应用程序」后双击打开。Windows x64 下载 EXE 后双击打开。两者都内置 Python、Web 服务和 RAW 预览依赖，会在服务就绪后打开默认浏览器，通常使用 `http://127.0.0.1:8765`。再次打开会复用已运行的本地服务。桌面版可以从侧栏「退出 Framekeep」停止服务。
 
+更新 macOS 版时，先退出 Framekeep，再从新 DMG 将应用拖进「应用程序」并选择替换。项目数据继续从原应用数据目录读取。
+
 当前版本使用 macOS 临时签名，未做 Apple 公证，Windows 版也未做商业签名。系统可能要求确认来源。下载页提供 SHA-256 校验文件和依赖许可说明。
 
 ## 照片、缓存与内存

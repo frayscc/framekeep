@@ -4,7 +4,6 @@ const PHOTO_BATCH = 60;
 const GRID_GAP = 13;
 const OVERSCAN_ROWS = 3;
 const MAX_CACHED_BATCHES = 8;
-const FLIP_HOLD_DELAY = 300;
 const FLIP_INTERVAL = 150;
 const ICONS = {
   focus: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
@@ -96,6 +95,8 @@ let flipTimer;
 let total = 0;
 let currentIndex = 0;
 let viewerPhoto = null;
+let largePreviewRequest = 0;
+let largePreviewPending = false;
 let changing = false;
 let photoGeneration = 0;
 let refreshingPhotos = false;
@@ -390,10 +391,10 @@ function showPreviewJob(job) {
     previewJobTimer = setTimeout(safe(pollPreviewJob), 900);
   } else if (completed) {
     for (const {node, photo} of mountedCards.values()) {
-      node.querySelector(".photo-fallback")?.replaceWith(previewImage(photo, "thumb"));
+      node.querySelector(".photo-fallback")?.replaceWith(thumbnail(photo));
     }
-    if (viewer.open && viewerPhoto && $("largeImage").querySelector(".photo-fallback")) {
-      $("largeImage").replaceChildren(previewImage(viewerPhoto, "large"));
+    if (viewer.open && viewerPhoto && !largePreviewPending && $("largeImage").querySelector(".photo-fallback")) {
+      displayLargePreview(viewerPhoto);
     }
   }
 }
@@ -431,23 +432,61 @@ function fallback(photo, message) {
   return item;
 }
 
-function previewImage(photo, size) {
+async function previewError(photo, url) {
+  let reason = "预览不可用";
+  try {
+    const failed = await fetch(url);
+    if (!failed.ok) reason = (await failed.json()).detail;
+  } catch { /* The local service may have restarted. */ }
+  const placeholder = fallback(photo, reason);
+  placeholder.title = reason;
+  return placeholder;
+}
+
+function thumbnail(photo) {
   const image = document.createElement("img");
-  image.loading = size === "thumb" ? "lazy" : "eager";
+  image.loading = "lazy";
   image.decoding = "async";
   image.alt = photo.stem;
-  image.src = previewURL(photo, size);
+  const url = previewURL(photo, "thumb");
   image.addEventListener("error", async () => {
-    let reason = "预览不可用";
-    try {
-      const failed = await fetch(image.src);
-      if (!failed.ok) reason = (await failed.json()).detail;
-    } catch { /* The local service may have restarted. */ }
-    const placeholder = fallback(photo, reason);
-    placeholder.title = reason;
-    image.replaceWith(placeholder);
+    image.replaceWith(await previewError(photo, url));
   }, {once: true});
+  image.src = url;
   return image;
+}
+
+function setLargePreviewPending(pending, photo) {
+  largePreviewPending = pending;
+  $("largeImage").setAttribute("aria-busy", String(pending));
+  $("viewerLoading").textContent = pending ? `正在加载 ${photo.stem}` : "";
+  for (const button of viewer.querySelectorAll(".viewer-actions button")) button.disabled = pending;
+}
+
+async function displayLargePreview(photo) {
+  const request = ++largePreviewRequest;
+  const canvas = $("largeImage");
+  const url = previewURL(photo, "large");
+  if (canvas.firstElementChild?.dataset.previewUrl === url) {
+    setLargePreviewPending(false);
+    return;
+  }
+
+  setLargePreviewPending(true, photo);
+  const image = new Image();
+  image.alt = photo.stem;
+  image.dataset.previewUrl = url;
+  image.src = url;
+  let next = image;
+  try {
+    await image.decode();
+  } catch {
+    if (request !== largePreviewRequest) return;
+    next = await previewError(photo, url);
+  }
+  if (request !== largePreviewRequest) return;
+  canvas.replaceChildren(next);
+  setLargePreviewPending(false);
 }
 
 function updateGallerySummary() {
@@ -470,7 +509,7 @@ function createPhotoCard(photo, index) {
   item.setAttribute("aria-pressed", selected.has(photo.id));
   item.title = photo.files.map(file => file.relative + (file.present ? "" : "（缺失）")).join("\n");
   const media = element("span", "card-media");
-  media.append(previewImage(photo, "thumb"), element("span", "badge", photo.badge));
+  media.append(thumbnail(photo), element("span", "badge", photo.badge));
   if (photo.status !== "unpicked") media.append(element("span", `card-state status-${photo.status}`, STATUS[photo.status]));
   const details = [photo.photographer, photo.ambiguous ? "配对歧义" : "",
     {offline: "来源离线", missing: "文件缺失"}[photo.availability],
@@ -750,7 +789,7 @@ async function openViewer(index, requireOpen = false) {
   $("viewerName").textContent = photo.stem;
   $("viewerMeta").textContent = [photo.photographer, photo.parent === "." ? "" : photo.parent, photo.badge].filter(Boolean).join(" · ");
   $("viewerIndex").textContent = `${index + 1} / ${total}`;
-  $("largeImage").replaceChildren(previewImage(photo, "large"));
+  displayLargePreview(photo);
   $("previousPhoto").disabled = index === 0;
   $("nextPhoto").disabled = index + 1 >= total;
   for (const item of viewer.querySelectorAll("[data-mark]")) {
@@ -796,7 +835,7 @@ function startFlip(key) {
       flipTimer = setTimeout(() => flip(FLIP_INTERVAL), delay);
     }
   });
-  flip(FLIP_HOLD_DELAY);
+  flip(FLIP_INTERVAL);
 }
 
 document.addEventListener("keyup", event => {
@@ -830,6 +869,8 @@ async function focusGrid() {
 viewer.addEventListener("cancel", stopFlip);
 viewer.addEventListener("close", safe(async () => {
   stopFlip();
+  largePreviewRequest++;
+  setLargePreviewPending(false);
   $("gridView").setAttribute("aria-pressed", "true");
   $("largeView").setAttribute("aria-pressed", "false");
   await focusGrid();
@@ -1445,7 +1486,7 @@ document.addEventListener("keydown", event => {
   if (status && !event.repeat) {
     event.preventDefault();
     stopFlip();
-    safe(() => saveEdit([viewerPhoto.id], {status}, true))();
+    if (!largePreviewPending) safe(() => saveEdit([viewerPhoto.id], {status}, true))();
   }
 });
 

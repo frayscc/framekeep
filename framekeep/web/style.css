@@ -150,6 +150,13 @@ dialog::backdrop { background: #181325a6; }
 .viewer-head button, .stage > button { background: #2a2636; color: #f6f0ff; border-color: #514962; }
 .stage { position: relative; height: clamp(125px, calc(92dvh - 235px), 780px); }
 .large-image { height: 100%; }
+.viewer-loading {
+  position: absolute; z-index: 1; bottom: 10px; left: 50%; transform: translateX(-50%);
+  max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 6px 12px; border-radius: 6px; color: #f4f0fb; background: #211d31e8;
+  pointer-events: none;
+}
+.viewer-loading:empty { display: none; }
 .large-image img { object-fit: contain; }
 .stage .photo-fallback { color: #ded7ea; }
 .stage > button { position: absolute; top: 50%; transform: translateY(-50%); }

@@ -3,6 +3,7 @@ import hashlib
 import importlib.metadata as metadata
 import os
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -16,7 +17,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build" / "desktop"
 DIST = ROOT / "dist"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 
 
 def make_icon(platform_name):
@@ -112,6 +113,11 @@ def build():
 
     if mac:
         app = DIST / "Framekeep.app"
+        info_file = app / "Contents" / "Info.plist"
+        info = plistlib.loads(info_file.read_bytes())
+        info.update(CFBundleShortVersionString=VERSION, CFBundleVersion=VERSION)
+        info_file.write_bytes(plistlib.dumps(info))
+        subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
         subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
         staging = BUILD / "dmg-root"
         if staging.exists():

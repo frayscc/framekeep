@@ -101,30 +101,38 @@ def test_browser_workflow(tmp_path):
             expect(page.locator("#previewJobCounts")).to_contain_text("4 / 4 组")
             cards.nth(0).dblclick()
             expect(page.locator("#viewerName")).to_have_text("A")
+            expect(page.locator('[data-mark="reject"]')).to_be_enabled()
             page.keyboard.press("3")
             expect(page.locator("#viewerName")).to_have_text("B")
+            expect(page.locator('[data-mark="reject"]')).to_be_enabled()
             page.keyboard.press("3")
             expect(page.locator("#viewerName")).to_have_text("C")
+            expect(page.locator('[data-mark="maybe"]')).to_be_enabled()
             page.keyboard.press("2")
             expect(page.locator("#viewerName")).to_have_text("D")
             page.keyboard.press("ArrowLeft")
             expect(page.locator("#viewerName")).to_have_text("C")
+            expect(page.locator('[data-mark="unpicked"]')).to_be_enabled()
             page.keyboard.press("0")
             expect(page.locator("#viewerName")).to_have_text("D")
+            expect(page.locator('[data-mark="keep"]')).to_be_enabled()
             page.keyboard.press("1")
             expect(page.locator('[data-mark="keep"]')).to_have_attribute("aria-pressed", "true")
             page.keyboard.press("Escape")
             page.locator("#statuses").get_by_role("button", name="淘汰").click()
             expect(cards).to_have_count(2)
             cards.first.dblclick()
+            expect(page.locator('[data-mark="keep"]')).to_be_enabled()
             page.keyboard.press("1")
             expect(page.locator("#viewerName")).to_have_text("B")
             expect(page.locator("#viewerIndex")).to_have_text("1 / 1")
             page.keyboard.press("Control+z")
             expect(page.locator("#viewerName")).to_have_text("A")
             expect(page.locator("#viewerIndex")).to_have_text("1 / 2")
+            expect(page.locator('[data-mark="keep"]')).to_be_enabled()
             page.keyboard.press("1")
             expect(page.locator("#viewerName")).to_have_text("B")
+            expect(page.locator('[data-mark="keep"]')).to_be_enabled()
             page.keyboard.press("1")
             expect(page.locator("#viewer")).not_to_be_visible()
             expect(page.locator("#largeView")).to_be_disabled()
@@ -306,7 +314,35 @@ def test_virtual_grid_scrolls_and_selects_9000_simulated_records(tmp_path):
 
         page.locator('[data-photo="60"]').dblclick()
         expect(page.locator("#viewerIndex")).to_have_text("60 / 9000")
+        expect(page.locator("#largeImage img")).to_have_attribute("alt", "IMG00060")
+        page.evaluate("""() => {
+          const decode = HTMLImageElement.prototype.decode;
+          const gates = new Map();
+          window.releasePreview = name => gates.get(name)();
+          HTMLImageElement.prototype.decode = function () {
+            if (!['IMG00061', 'IMG00062'].includes(this.alt)) return decode.call(this);
+            return Promise.all([decode.call(this), new Promise(resolve => {
+              gates.set(this.alt, () => {
+                HTMLImageElement.prototype.decode = decode;
+                resolve();
+              });
+            })]);
+          };
+        }""")
         page.keyboard.press("ArrowRight")
+        expect(page.locator("#viewerIndex")).to_have_text("61 / 9000")
+        expect(page.locator("#viewerLoading")).to_contain_text("IMG00061")
+        expect(page.locator("#largeImage img")).to_have_attribute("alt", "IMG00060")
+        expect(page.locator('[data-mark="keep"]')).to_be_disabled()
+        page.keyboard.press("ArrowRight")
+        expect(page.locator("#viewerLoading")).to_contain_text("IMG00062")
+        expect(page.locator("#largeImage img")).to_have_attribute("alt", "IMG00060")
+        page.evaluate("releasePreview('IMG00062')")
+        expect(page.locator("#largeImage img")).to_have_attribute("alt", "IMG00062")
+        page.evaluate("releasePreview('IMG00061')")
+        expect(page.locator("#largeImage img")).to_have_attribute("alt", "IMG00062")
+        expect(page.locator('[data-mark="keep"]')).to_be_enabled()
+        page.keyboard.press("ArrowLeft")
         expect(page.locator("#viewerIndex")).to_have_text("61 / 9000")
         page.keyboard.press("Escape")
         expect(page.locator('[data-photo="61"]')).to_be_focused()
